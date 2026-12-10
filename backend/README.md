@@ -1,17 +1,51 @@
 # Backend
 
-Run the API from the project root:
+## Installation
+
+Run the following commands from the project root:
 
 ```powershell
 myenv\Scripts\pip install -r backend\requirements.txt
-set CHAT_SECRET_KEY=replace-with-a-long-random-secret
+```
+
+## Environment Variables
+
+Create a `.env` file in the project root:
+
+```env
+CHAT_SECRET_KEY=your-random-secret-key
+```
+
+Generate a secure key using:
+
+```powershell
+python -c "import secrets; print(secrets.token_urlsafe(32))"
+```
+
+Never commit your `.env` file or expose your secret key.
+
+The backend requires `CHAT_SECRET_KEY` to be configured before startup.
+
+## Development Server
+
+Run from the project root:
+
+```powershell
 myenv\Scripts\uvicorn backend.app.main:app --reload --host 0.0.0.0 --port 8000
 ```
 
-The SQLite database is created automatically as `backend/wifi_chat.db` when the API starts.
+## Database
 
-If you ran the Phase 1 prototype, delete `backend/wifi_chat.db` before first starting Phase 2. The old database contains temporary identities without password hashes and cannot be migrated into accounts.
+By default, the application uses SQLite and creates `backend/wifi_chat.db` automatically.
 
-Interactive API documentation is available at `http://localhost:8000/docs`.
+For PostgreSQL deployment, configure the `CHAT_DATABASE_URL` environment variable.
 
-For development, the server has a fallback JWT secret. Set `CHAT_SECRET_KEY` before sharing the app on a network or deploying it.
+## API Documentation
+
+When the server is running, interactive API documentation is available at:
+
+`http://localhost:8000/docs`
+
+## Production
+
+Production deployment uses Uvicorn without the development reload option. Configure the required environment variables in the hosting provider.
