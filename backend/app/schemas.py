@@ -35,6 +35,7 @@ class RoomCreate(BaseModel):
 class RoomRead(BaseModel):
     id: int
     name: str
+    created_by_id: int | None
     created_at: datetime
 
     model_config = {"from_attributes": True}

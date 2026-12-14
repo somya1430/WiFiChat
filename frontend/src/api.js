@@ -29,6 +29,9 @@ export const api = {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ name }),
   }),
+  deleteRoom: (roomId) => request(`/api/rooms/${roomId}`, {
+    method: 'DELETE',
+  }),
   joinRoom: (roomId) => request(`/api/rooms/${roomId}/join`, { method: 'POST' }),
   listMessages: (roomId) => request(`/api/rooms/${roomId}/messages`),
 };

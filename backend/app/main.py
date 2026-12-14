@@ -87,7 +87,10 @@ def create_room(
     if db.scalar(select(models.Room).where(models.Room.name == name)):
         raise HTTPException(status_code=409, detail="A room with this name already exists")
 
-    room = models.Room(name=name)
+    room = models.Room(
+        name=name,
+        created_by_id=user.id
+    )
     db.add(room)
     db.flush()
     db.add(models.RoomMember(room_id=room.id, user_id=user.id))
@@ -95,6 +98,25 @@ def create_room(
     db.refresh(room)
     return room
 
+@app.delete("/api/rooms/{room_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_room(
+    room_id: int,
+    user: models.User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    room = db.get(models.Room, room_id)
+
+    if room is None:
+        raise HTTPException(status_code=404, detail="Room not found")
+
+    if room.created_by_id != user.id:
+        raise HTTPException(
+            status_code=403,
+            detail="Only the room creator can delete this room",
+        )
+
+    db.delete(room)
+    db.commit()
 
 def get_membership(room_id: int, user_id: int, db: Session) -> models.RoomMember:
     membership = db.scalar(

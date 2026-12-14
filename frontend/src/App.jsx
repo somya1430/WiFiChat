@@ -88,6 +88,31 @@ export default function App() {
     } catch (err) { setError(err.message); }
   }
 
+  async function handleDeleteRoom() {
+    if (!activeRoom) return;
+
+    const confirmed = window.confirm(
+      `Are you sure you want to permanently delete "${activeRoom.name}"? All its messages will also be deleted.`
+    );
+
+    if (!confirmed) return;
+
+    try {
+      await api.deleteRoom(activeRoom.id);
+
+      setRooms((items) =>
+        items.filter((room) => room.id !== activeRoom.id)
+      );
+
+      setActiveRoom(null);
+      setMessages([]);
+      setParticipants([]);
+      setError('');
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
   function handleSend(event) {
     event.preventDefault();
     if (!activeRoom || !text.trim()) return;
@@ -106,7 +131,7 @@ export default function App() {
       <nav aria-label="Chat rooms">{rooms.map((room) => <button className={room.id === activeRoom?.id ? 'room active' : 'room'} key={room.id} onClick={() => selectRoom(room)}>{room.name}</button>)}</nav>
       <button className="text-button logout" onClick={() => { localStorage.removeItem('wifi-chat-token'); setUser(null); setActiveRoom(null); }}>Sign out</button>
     </aside>
-    <section className="chat-panel"><header><h2>{activeRoom ? `# ${activeRoom.name}` : 'Create or join a room'}</h2></header>{error && <p className="error" role="alert">{error}</p>}
+    <section className="chat-panel"><header className="chat-header"><h2>{activeRoom ? `# ${activeRoom.name}` : 'Create or join a room'}</h2>{activeRoom && activeRoom.created_by_id === user.id && (<button type="button" className="delete-room-button" onClick={handleDeleteRoom}>Delete Group</button>)}</header>{error && <p className="error" role="alert">{error}</p>}
       <div className="chat-content"><div className="messages" aria-live="polite">{messages.map((message) => <article className="message" key={message.id}><strong>{message.author_name}</strong><span>{message.body}</span></article>)}</div>
         <aside className="participants"><h3>Online — {participants.length}</h3>{participants.map((participant) => <span key={participant.id}>{participant.username}</span>)}</aside></div>
       <form className="message-form" onSubmit={handleSend}><input value={text} onChange={(event) => setText(event.target.value)} placeholder="Write a message" maxLength="2000" required disabled={!activeRoom} /><button type="submit" disabled={!activeRoom}>Send</button></form>
