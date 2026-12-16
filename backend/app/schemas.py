@@ -37,6 +37,7 @@ class RoomRead(BaseModel):
     name: str
     created_by_id: int | None
     created_at: datetime
+    expires_at: datetime | None
 
     model_config = {"from_attributes": True}
 

@@ -6,6 +6,9 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import select
 from sqlalchemy.orm import Session
+import asyncio
+from sqlalchemy import delete
+from datetime import datetime, timedelta, timezone
 
 from . import models, schemas
 from .database import Base, SessionLocal, engine, get_db
@@ -18,11 +21,42 @@ from .security import (
     verify_password,
 )
 
-
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     Base.metadata.create_all(bind=engine)
-    yield
+
+    async def cleanup_expired_rooms():
+        while True:
+            db = SessionLocal()
+            try:
+                now = datetime.now(timezone.utc)
+
+                db.execute(
+                    delete(models.Room).where(
+                        models.Room.expires_at <= now
+                    )
+                )
+                db.commit()
+
+            except Exception as exc:
+                db.rollback()
+                print(f"Room cleanup error: {exc}")
+
+            finally:
+                db.close()
+
+            await asyncio.sleep(60)
+
+    cleanup_task = asyncio.create_task(cleanup_expired_rooms())
+
+    try:
+        yield
+    finally:
+        cleanup_task.cancel()
+        try:
+            await cleanup_task
+        except asyncio.CancelledError:
+            pass
 
 
 app = FastAPI(title="Wi-Fi Chat API", version="0.2.0", lifespan=lifespan)
@@ -68,11 +102,20 @@ def login(payload: schemas.Credentials, db: Session = Depends(get_db)):
 def current_user(user: models.User = Depends(get_current_user)):
     return user
 
-
 @app.get("/api/rooms", response_model=list[schemas.RoomRead])
-def list_rooms(user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
-    return db.scalars(select(models.Room).order_by(models.Room.name)).all()
+def list_rooms(
+    user: models.User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    now = datetime.now(timezone.utc)
 
+    return db.scalars(
+        select(models.Room)
+        .where(
+            models.Room.expires_at > now
+        )
+        .order_by(models.Room.name)
+    ).all()
 
 @app.post("/api/rooms", response_model=schemas.RoomRead, status_code=status.HTTP_201_CREATED)
 def create_room(
@@ -87,9 +130,12 @@ def create_room(
     if db.scalar(select(models.Room).where(models.Room.name == name)):
         raise HTTPException(status_code=409, detail="A room with this name already exists")
 
+    now = datetime.now(timezone.utc)
+
     room = models.Room(
         name=name,
-        created_by_id=user.id
+        created_by_id=user.id,
+        expires_at=now + timedelta(hours=24),
     )
     db.add(room)
     db.flush()
@@ -136,8 +182,20 @@ def join_room(
     user: models.User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    if db.get(models.Room, room_id) is None:
-        raise HTTPException(status_code=404, detail="Room not found")
+    now = datetime.now(timezone.utc)
+
+    room = db.scalar(
+        select(models.Room).where(
+            models.Room.id == room_id,
+            models.Room.expires_at > now,
+        )
+    )
+
+    if room is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Room not found or has expired",
+        )
     membership = db.scalar(
         select(models.RoomMember).where(
             models.RoomMember.room_id == room_id,
@@ -155,8 +213,20 @@ def list_messages(
     user: models.User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    if db.get(models.Room, room_id) is None:
-        raise HTTPException(status_code=404, detail="Room not found")
+    now = datetime.now(timezone.utc)
+
+    room = db.scalar(
+        select(models.Room).where(
+            models.Room.id == room_id,
+            models.Room.expires_at > now,
+        )
+    )
+
+    if room is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Room not found or has expired",
+        )
     get_membership(room_id, user.id, db)
     messages = db.scalars(
         select(models.Message)
@@ -223,7 +293,14 @@ async def room_websocket(websocket: WebSocket, room_id: int):
     db = SessionLocal()
     try:
         user = db.get(models.User, user_id)
-        room = db.get(models.Room, room_id)
+        now = datetime.now(timezone.utc)
+
+        room = db.scalar(
+            select(models.Room).where(
+                models.Room.id == room_id,
+                models.Room.expires_at > now,
+            )
+        )
         membership = db.scalar(
             select(models.RoomMember).where(
                 models.RoomMember.room_id == room_id,
@@ -253,7 +330,24 @@ async def room_websocket(websocket: WebSocket, room_id: int):
 
             db = SessionLocal()
             try:
-                message = models.Message(room_id=room_id, author_id=user_id, body=body)
+                now = datetime.now(timezone.utc)
+
+                room = db.scalar(
+                    select(models.Room).where(
+                        models.Room.id == room_id,
+                        models.Room.expires_at > now,
+                    )
+                )
+
+                if room is None:
+                    await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
+                    break
+
+                message = models.Message(
+                    room_id=room_id,
+                    author_id=user_id,
+                    body=body,
+                )
                 db.add(message)
                 db.commit()
                 db.refresh(message)

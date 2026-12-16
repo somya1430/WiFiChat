@@ -39,6 +39,44 @@ export default function App() {
   const [newRoomName, setNewRoomName] = useState('');
   const [error, setError] = useState('');
   const socketRef = useRef(null);
+  const [timeLeft, setTimeLeft] = useState('');
+
+  useEffect(() => {
+    if (!activeRoom?.expires_at) {
+      setTimeLeft('');
+      return;
+    }
+
+    function updateCountdown() {
+      // SQLite stores our UTC timestamps without a timezone suffix.
+      // Treat those timestamps as UTC.
+      const timestamp = activeRoom.expires_at;
+      const hasTimezone = /(?:Z|[+-]\d{2}:\d{2})$/i.test(timestamp);
+
+      const expiresAt = new Date(
+        hasTimezone ? timestamp : `${timestamp}Z`
+      ).getTime();
+
+      const remaining = expiresAt - Date.now();
+
+      if (remaining <= 0) {
+        setTimeLeft('Expired');
+        return;
+      }
+
+      const hours = Math.floor(remaining / 3600000);
+      const minutes = Math.floor((remaining % 3600000) / 60000);
+      const seconds = Math.floor((remaining % 60000) / 1000);
+
+      setTimeLeft(`${hours}h ${minutes}m ${seconds}s`);
+    }
+
+    updateCountdown();
+
+    const interval = setInterval(updateCountdown, 1000);
+
+    return () => clearInterval(interval);
+  }, [activeRoom]);
 
   useEffect(() => {
     if (!localStorage.getItem('wifi-chat-token')) return;
@@ -81,11 +119,20 @@ export default function App() {
 
   async function handleCreateRoom(event) {
     event.preventDefault();
+
     try {
       const room = await api.createRoom(newRoomName.trim());
-      setRooms((items) => [...items, room].sort((a, b) => a.name.localeCompare(b.name)));
-      setNewRoomName(''); setActiveRoom(room);
-    } catch (err) { setError(err.message); }
+
+      setRooms((items) =>
+        [...items, room].sort((a, b) => a.name.localeCompare(b.name))
+      );
+
+      setNewRoomName('');
+      setError('');
+      setActiveRoom(room);
+    } catch (err) {
+      setError(err.message);
+    }
   }
 
   async function handleDeleteRoom() {
@@ -131,7 +178,33 @@ export default function App() {
       <nav aria-label="Chat rooms">{rooms.map((room) => <button className={room.id === activeRoom?.id ? 'room active' : 'room'} key={room.id} onClick={() => selectRoom(room)}>{room.name}</button>)}</nav>
       <button className="text-button logout" onClick={() => { localStorage.removeItem('wifi-chat-token'); setUser(null); setActiveRoom(null); }}>Sign out</button>
     </aside>
-    <section className="chat-panel"><header className="chat-header"><h2>{activeRoom ? `# ${activeRoom.name}` : 'Create or join a room'}</h2>{activeRoom && activeRoom.created_by_id === user.id && (<button type="button" className="delete-room-button" onClick={handleDeleteRoom}>Delete Group</button>)}</header>{error && <p className="error" role="alert">{error}</p>}
+    <section className="chat-panel">
+    <header className="chat-header">
+      <div>
+        <h2>
+          {activeRoom ? `# ${activeRoom.name}` : 'Create or join a room'}
+        </h2>
+
+        {activeRoom && (
+          <p className={timeLeft === 'Expired' ? 'room-expiry expired' : 'room-expiry'}>
+            {timeLeft === 'Expired'
+              ? 'This room has expired'
+              : `Expires in ${timeLeft}`}
+          </p>
+        )}
+      </div>
+
+      {activeRoom && activeRoom.created_by_id === user.id && (
+        <button
+          type="button"
+          className="delete-room-button"
+          onClick={handleDeleteRoom}
+        >
+          Delete Group
+        </button>
+      )}
+    </header>
+      {error && <p className="error" role="alert">{error}</p>}
       <div className="chat-content"><div className="messages" aria-live="polite">{messages.map((message) => <article className="message" key={message.id}><strong>{message.author_name}</strong><span>{message.body}</span></article>)}</div>
         <aside className="participants"><h3>Online — {participants.length}</h3>{participants.map((participant) => <span key={participant.id}>{participant.username}</span>)}</aside></div>
       <form className="message-form" onSubmit={handleSend}><input value={text} onChange={(event) => setText(event.target.value)} placeholder="Write a message" maxLength="2000" required disabled={!activeRoom} /><button type="submit" disabled={!activeRoom}>Send</button></form>

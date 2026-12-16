@@ -33,3 +33,25 @@ nav { display: grid; gap: 6px; margin-top: 20px; }
 .auth-card label { display: grid; gap: 6px; font-weight: 600; }
 .auth-card .error { margin: 0; }
 @media (max-width: 700px) { .app-shell { grid-template-columns: 1fr; } .sidebar { padding: 16px; } .chat-panel { min-height: 70vh; } .chat-content { grid-template-columns: 1fr; } .participants { border-top: 1px solid #dce2eb; border-left: 0; } .message-form { flex-wrap: wrap; padding: 16px; } .message-form input:first-child { max-width: none; } }
+
+.chat-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.room-expiry {
+  margin: 6px 0 0;
+  font-size: 0.85rem;
+  color: #64748b;
+}
+
+.delete-room-button {
+  flex-shrink: 0;
+}
+
+.room-expiry.expired {
+  color: #dc2626;
+  font-weight: 600;
+}

@@ -33,6 +33,11 @@ class Room(Base):
     )
 
     creator: Mapped[User | None] = relationship()
+    
+    expires_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
 
 
 class RoomMember(Base):
